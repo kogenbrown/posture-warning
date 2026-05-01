@@ -13,100 +13,128 @@
 html, body { height: 100%; }
 body {
   margin: 0;
-  padding: max(env(safe-area-inset-top), 20px) 16px max(env(safe-area-inset-bottom), 20px);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   background: #000; color: #fff;
-  min-height: 100dvh;
-  display: flex; flex-direction: column; gap: 20px;
   user-select: none; -webkit-user-select: none;
 }
-h1 { font-size: 28px; font-weight: 700; margin: 0; }
+.view {
+  position: fixed; inset: 0;
+  padding: max(env(safe-area-inset-top), 24px) 16px max(env(safe-area-inset-bottom), 24px);
+  display: flex; flex-direction: column; gap: 18px;
+}
+.view[hidden] { display: none; }
+h1 { font-size: 34px; font-weight: 800; margin: 0; line-height: 1.05; }
 .card { background: #1c1c1e; border-radius: 16px; padding: 18px; }
+.label { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+.seg { display: flex; background: #2c2c2e; border-radius: 12px; padding: 3px; }
+.seg button {
+  flex: 1; padding: 12px; background: transparent; border-radius: 9px;
+  font-size: 15px; font-weight: 600; color: #fff;
+}
+.seg button.active { background: #636366; }
+.note { color: #8e8e93; font-size: 13px; line-height: 1.4; margin-top: 8px; }
+
+button {
+  border: none; border-radius: 14px;
+  font-size: 17px; font-weight: 600; color: #fff;
+  background: #2c2c2e; touch-action: manipulation; cursor: pointer;
+  padding: 16px;
+}
+.big-btn {
+  width: 100%;
+  font-size: 32px; font-weight: 800; letter-spacing: 2px;
+  border-radius: 22px;
+  padding: 28px;
+}
+.big-btn.fill { flex: 1; padding: 32px; }
+.big-btn.start { background: #30d158; color: #000; }
+.big-btn.stop  { background: #ff453a; color: #fff; }
+
 .status {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 36px 16px;
   background: rgba(255,255,255,0.08);
   transition: background 0.18s ease;
 }
 .status.ok    { background: rgba(48,209,88,0.85); }
 .status.alert { background: rgba(255,69,58,0.92); }
-.status .title { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; }
-.status .tilt  { margin-top: 8px; font-family: ui-monospace, Menlo, monospace; opacity: 0.9; }
-.row { display: flex; gap: 12px; }
-button {
-  flex: 1; padding: 16px; border: none; border-radius: 12px;
-  font-size: 17px; font-weight: 600; color: #fff;
-  background: #2c2c2e; touch-action: manipulation; cursor: pointer;
+.status .title { font-size: 26px; font-weight: 800; }
+.status .tilt  { margin-top: 10px; font-family: ui-monospace, Menlo, monospace; opacity: 0.9; font-size: 18px; }
+
+.calib-content {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px; text-align: center;
 }
-button.primary { background: #0a84ff; }
-button.primary.stop { background: #ff453a; }
-button:disabled { opacity: 0.35; cursor: default; }
-.label { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
-.calib-row { display: flex; align-items: center; gap: 12px; }
-.calib-row button { flex: 0 0 auto; padding: 12px 18px; }
-.pill {
-  flex: 1; padding: 10px 14px; border-radius: 10px;
-  background: #2c2c2e; color: #8e8e93;
-  font-size: 14px; font-weight: 500;
+.calib-headline { font-size: 30px; font-weight: 800; }
+.calib-sub { color: #8e8e93; font-size: 16px; max-width: 280px; }
+.countdown {
+  font-size: clamp(160px, 55vw, 280px);
+  font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  margin-top: 8px;
 }
-.pill.done { background: rgba(48,209,88,0.18); color: #30d158; }
-.slider-row { display: flex; align-items: center; gap: 12px; }
-.slider-row .value { font-family: ui-monospace, Menlo, monospace; min-width: 48px; text-align: right; }
-input[type=range] { flex: 1; accent-color: #0a84ff; }
-.note { color: #8e8e93; font-size: 13px; margin-top: 10px; line-height: 1.4; }
-.spacer { flex: 1; }
+
+.error { color: #ff453a; font-size: 14px; text-align: center; }
 </style>
 </head>
 <body>
-  <h1>Posture Warning</h1>
 
-  <div id="status" class="card status">
-    <div id="title" class="title">Tap Start</div>
-    <div id="tilt" class="tilt">Tilt: 0.0°</div>
-  </div>
-
+<section id="homeView" class="view">
+  <h1>Posture<br>Warning</h1>
   <div class="card">
-    <div class="label">Calibration</div>
-    <div class="calib-row">
-      <div id="calibPill" class="pill">Not calibrated</div>
-      <button id="calibrate" disabled>Calibrate</button>
-    </div>
-    <div class="note">Sit upright with your phone in its working position, then tap Calibrate to set the baseline.</div>
-  </div>
-
-  <div class="card">
-    <div class="label">Threshold</div>
-    <div class="slider-row">
-      <input id="threshold" type="range" min="10" max="45" step="1" value="20">
-      <div class="value"><span id="thresholdValue">20</span>°</div>
+    <div class="label">Sensitivity</div>
+    <div class="seg" id="sensSeg">
+      <button data-sens="low">Low</button>
+      <button data-sens="medium" class="active">Medium</button>
+      <button data-sens="high">High</button>
     </div>
   </div>
+  <button id="startBtn" class="big-btn start fill">START</button>
+  <div id="startError" class="error" hidden></div>
+</section>
 
-  <div class="spacer"></div>
-
-  <div class="row">
-    <button id="toggle" class="primary">Start</button>
+<section id="calibView" class="view" hidden>
+  <div class="calib-content">
+    <div class="calib-headline">Hold still</div>
+    <div class="calib-sub">Get into your working posture — baseline is being captured.</div>
+    <div id="countdownNum" class="countdown">5</div>
   </div>
+  <button id="cancelCalibBtn" class="big-btn">CANCEL</button>
+</section>
+
+<section id="monitorView" class="view" hidden>
+  <h1>Posture<br>Warning</h1>
+  <div id="status" class="card status ok">
+    <div id="title" class="title">Posture OK</div>
+  </div>
+  <button id="stopBtn" class="big-btn stop">STOP</button>
+</section>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const statusEl = $('status'), titleEl = $('title'), tiltEl = $('tilt');
-  const calibrateBtn = $('calibrate'), toggleBtn = $('toggle');
-  const thresholdEl = $('threshold'), thresholdValueEl = $('thresholdValue');
-  const calibPillEl = $('calibPill');
+  const homeView = $('homeView'), calibView = $('calibView'), monitorView = $('monitorView');
+  const startBtn = $('startBtn'), cancelCalibBtn = $('cancelCalibBtn'), stopBtn = $('stopBtn');
+  const sensSegEl = $('sensSeg');
+  const countdownEl = $('countdownNum');
+  const statusEl = $('status'), titleEl = $('title');
+  const startErrorEl = $('startError');
+
+  const SENSITIVITY_THRESHOLDS = { low: 35, medium: 25, high: 15 };
 
   const state = {
-    monitoring: false, calibrated: false, alerting: false,
-    threshold: 20,
+    view: 'home',
+    threshold: SENSITIVITY_THRESHOLDS.medium,
+    alerting: false,
     baseline: null,
-    lastRaw: null,
+    lastBeta: null,
     tilt: 0,
-    calibrating: false,
-    countdown: 0,
   };
   let calibrationTimer = null;
+  let listenerAttached = false;
 
-  // ===== Audio (siren): 900Hz carrier, ±300Hz at 2.5Hz, matching the iOS app =====
+  // ===== Audio =====
   let audioCtx = null, sirenGain = null;
   function initAudio() {
     if (audioCtx) return;
@@ -114,17 +142,14 @@ input[type=range] { flex: 1; accent-color: #0a84ff; }
     sirenGain = audioCtx.createGain();
     sirenGain.gain.value = 0;
     sirenGain.connect(audioCtx.destination);
-
     const osc = audioCtx.createOscillator();
     osc.type = 'sine';
     osc.frequency.value = 900;
-
     const lfo = audioCtx.createOscillator();
     lfo.frequency.value = 2.5;
     const lfoGain = audioCtx.createGain();
     lfoGain.gain.value = 300;
     lfo.connect(lfoGain).connect(osc.frequency);
-
     osc.connect(sirenGain);
     osc.start();
     lfo.start();
@@ -156,89 +181,39 @@ input[type=range] { flex: 1; accent-color: #0a84ff; }
     osc.stop(t + 0.25);
   }
 
-  // ===== Wake Lock — keeps screen on while monitoring =====
+  // ===== Wake Lock =====
   let wakeLock = null;
   async function requestWakeLock() {
     if (!('wakeLock' in navigator)) return;
-    try { wakeLock = await navigator.wakeLock.request('screen'); }
-    catch {}
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch {}
   }
   function releaseWakeLock() {
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.monitoring) requestWakeLock();
+    if (document.visibilityState === 'visible' && state.view !== 'home') requestWakeLock();
   });
 
   // ===== Motion =====
   function onOrientation(e) {
     if (e.beta == null) return;
-    state.lastRaw = { beta: e.beta };
-    state.tilt = state.baseline ? Math.abs(e.beta - state.baseline.beta) : 0;
-    render();
-    if (state.calibrated && state.monitoring) {
+    state.lastBeta = e.beta;
+    state.tilt = state.baseline != null ? Math.abs(e.beta - state.baseline) : 0;
+    if (state.view === 'monitoring') {
       const shouldAlert = state.tilt > state.threshold;
       if (shouldAlert !== state.alerting) setAlerting(shouldAlert);
+      renderMonitor();
     }
   }
-
-  async function start() {
-    // iOS 13+ requires explicit permission, only grantable from a user gesture.
-    if (typeof DeviceOrientationEvent !== 'undefined' &&
-        typeof DeviceOrientationEvent.requestPermission === 'function') {
-      try {
-        const res = await DeviceOrientationEvent.requestPermission();
-        if (res !== 'granted') { titleEl.textContent = 'Motion permission denied'; return; }
-      } catch {
-        titleEl.textContent = 'Motion permission error (need HTTPS)';
-        return;
-      }
-    } else if (typeof DeviceOrientationEvent === 'undefined') {
-      titleEl.textContent = 'Device orientation not supported';
-      return;
-    }
-    initAudio();
+  function attachMotion() {
+    if (listenerAttached) return;
     window.addEventListener('deviceorientation', onOrientation);
-    state.monitoring = true;
-    requestWakeLock();
-    render();
+    listenerAttached = true;
   }
-
-  function stop() {
+  function detachMotion() {
+    if (!listenerAttached) return;
     window.removeEventListener('deviceorientation', onOrientation);
-    state.monitoring = false;
-    cancelCalibration();
-    setAlerting(false);
-    releaseWakeLock();
-    render();
-  }
-
-  function cancelCalibration() {
-    if (calibrationTimer) { clearInterval(calibrationTimer); calibrationTimer = null; }
-    state.calibrating = false;
-    state.countdown = 0;
-  }
-
-  function calibrate() {
-    if (state.calibrating) { cancelCalibration(); render(); return; }
-    if (!state.lastRaw) return;
-    state.calibrating = true;
-    state.countdown = 5;
-    render();
-    calibrationTimer = setInterval(() => {
-      state.countdown -= 1;
-      if (state.countdown > 0) { render(); return; }
-      clearInterval(calibrationTimer);
-      calibrationTimer = null;
-      state.calibrating = false;
-      if (state.lastRaw) {
-        state.baseline = { ...state.lastRaw };
-        state.calibrated = true;
-        state.tilt = 0;
-        playBeep();
-      }
-      render();
-    }, 1000);
+    listenerAttached = false;
   }
 
   function setAlerting(on) {
@@ -246,33 +221,117 @@ input[type=range] { flex: 1; accent-color: #0a84ff; }
     if (on) startSiren(); else stopSiren();
   }
 
-  function render() {
-    const { monitoring, calibrated, alerting, tilt, calibrating, countdown } = state;
-    titleEl.textContent =
-      !monitoring  ? 'Idle' :
-      calibrating  ? `Hold still… ${countdown}` :
-      !calibrated  ? 'Calibrate first' :
-      alerting     ? 'ADJUST POSTURE' : 'Posture OK';
-    tiltEl.textContent = `Tilt: ${tilt.toFixed(1)}°`;
-    statusEl.classList.toggle('ok',    monitoring && calibrated && !alerting && !calibrating);
-    statusEl.classList.toggle('alert', alerting);
-    calibrateBtn.disabled = !monitoring || (!state.lastRaw && !calibrating);
-    calibrateBtn.textContent = calibrating ? 'Cancel' : 'Calibrate';
-    calibPillEl.textContent =
-      calibrating ? `Calibrating in ${countdown}s…` :
-      calibrated  ? 'Calibrated' : 'Not calibrated';
-    calibPillEl.classList.toggle('done', calibrated && !calibrating);
-    toggleBtn.textContent = monitoring ? 'Stop' : 'Start';
-    toggleBtn.classList.toggle('stop', monitoring);
+  // ===== Flow =====
+  async function onStart() {
+    startErrorEl.hidden = true;
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') { showError('Motion permission denied'); return; }
+      } catch {
+        showError('Motion error — page must be served over HTTPS');
+        return;
+      }
+    } else if (typeof DeviceOrientationEvent === 'undefined') {
+      showError('Device orientation not supported in this browser');
+      return;
+    }
+    initAudio();
+    attachMotion();
+    requestWakeLock();
+    if (state.baseline != null) {
+      state.view = 'monitoring';
+      showView('monitor');
+      renderMonitor();
+    } else {
+      beginCalibration();
+    }
   }
 
-  toggleBtn.addEventListener('click', () => state.monitoring ? stop() : start());
-  calibrateBtn.addEventListener('click', calibrate);
-  thresholdEl.addEventListener('input', e => {
-    state.threshold = +e.target.value;
-    thresholdValueEl.textContent = state.threshold;
+  function showError(msg) {
+    startErrorEl.textContent = msg;
+    startErrorEl.hidden = false;
+  }
+
+  function beginCalibration() {
+    state.view = 'calibrating';
+    let remaining = 5;
+    countdownEl.textContent = remaining;
+    showView('calib');
+    calibrationTimer = setInterval(() => {
+      remaining -= 1;
+      if (remaining > 0) {
+        countdownEl.textContent = remaining;
+        return;
+      }
+      clearInterval(calibrationTimer);
+      calibrationTimer = null;
+      finishCalibration();
+    }, 1000);
+  }
+
+  function finishCalibration() {
+    if (state.lastBeta == null) {
+      showError('No motion data — make sure motion access is allowed');
+      goHome();
+      return;
+    }
+    state.baseline = state.lastBeta;
+    state.tilt = 0;
+    playBeep();
+    state.view = 'monitoring';
+    showView('monitor');
+    renderMonitor();
+  }
+
+  function cancelCalibration() {
+    if (calibrationTimer) { clearInterval(calibrationTimer); calibrationTimer = null; }
+    detachMotion();
+    releaseWakeLock();
+    state.view = 'home';
+    showView('home');
+  }
+
+  function onStop() {
+    setAlerting(false);
+    detachMotion();
+    releaseWakeLock();
+    state.view = 'home';
+    showView('home');
+  }
+
+  function goHome() {
+    detachMotion();
+    releaseWakeLock();
+    state.view = 'home';
+    showView('home');
+  }
+
+  function showView(name) {
+    homeView.hidden    = name !== 'home';
+    calibView.hidden   = name !== 'calib';
+    monitorView.hidden = name !== 'monitor';
+  }
+
+  function renderMonitor() {
+    const { alerting } = state;
+    titleEl.textContent = alerting ? 'ADJUST POSTURE' : 'Posture OK';
+    statusEl.classList.toggle('ok',    !alerting);
+    statusEl.classList.toggle('alert', alerting);
+  }
+
+  startBtn.addEventListener('click', onStart);
+  cancelCalibBtn.addEventListener('click', cancelCalibration);
+  stopBtn.addEventListener('click', onStop);
+  sensSegEl.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-sens]');
+    if (!btn) return;
+    const key = btn.dataset.sens;
+    state.threshold = SENSITIVITY_THRESHOLDS[key];
+    [...sensSegEl.querySelectorAll('button')].forEach(b =>
+      b.classList.toggle('active', b.dataset.sens === key));
   });
-  render();
 })();
 </script>
 </body>
