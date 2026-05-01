@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Posture Warning</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  padding: max(env(safe-area-inset-top), 20px) 16px max(env(safe-area-inset-bottom), 20px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  background: #000; color: #fff;
+  min-height: 100dvh;
+  display: flex; flex-direction: column; gap: 20px;
+  user-select: none; -webkit-user-select: none;
+}
+h1 { font-size: 28px; font-weight: 700; margin: 0; }
+.card { background: #1c1c1e; border-radius: 16px; padding: 18px; }
+.status {
+  text-align: center; padding: 36px 16px;
+  background: rgba(255,255,255,0.08);
+  transition: background 0.18s ease;
+}
+.status.ok    { background: rgba(48,209,88,0.85); }
+.status.alert { background: rgba(255,69,58,0.92); }
+.status .title { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; }
+.status .tilt  { margin-top: 8px; font-family: ui-monospace, Menlo, monospace; opacity: 0.9; }
+.row { display: flex; gap: 12px; }
+button {
+  flex: 1; padding: 16px; border: none; border-radius: 12px;
+  font-size: 17px; font-weight: 600; color: #fff;
+  background: #2c2c2e; touch-action: manipulation; cursor: pointer;
+}
+button.primary { background: #0a84ff; }
+button.primary.stop { background: #ff453a; }
+button:disabled { opacity: 0.35; cursor: default; }
+.label { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+.calib-row { display: flex; align-items: center; gap: 12px; }
+.calib-row button { flex: 0 0 auto; padding: 12px 18px; }
+.pill {
+  flex: 1; padding: 10px 14px; border-radius: 10px;
+  background: #2c2c2e; color: #8e8e93;
+  font-size: 14px; font-weight: 500;
+}
+.pill.done { background: rgba(48,209,88,0.18); color: #30d158; }
+.slider-row { display: flex; align-items: center; gap: 12px; }
+.slider-row .value { font-family: ui-monospace, Menlo, monospace; min-width: 48px; text-align: right; }
+input[type=range] { flex: 1; accent-color: #0a84ff; }
+.note { color: #8e8e93; font-size: 13px; margin-top: 10px; line-height: 1.4; }
+.spacer { flex: 1; }
+</style>
+</head>
+<body>
+  <h1>Posture Warning</h1>
+
+  <div id="status" class="card status">
+    <div id="title" class="title">Tap Start</div>
+    <div id="tilt" class="tilt">Tilt: 0.0°</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Calibration</div>
+    <div class="calib-row">
+      <div id="calibPill" class="pill">Not calibrated</div>
+      <button id="calibrate" disabled>Calibrate</button>
+    </div>
+    <div class="note">Sit upright with your phone in its working position, then tap Calibrate to set the baseline.</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Threshold</div>
+    <div class="slider-row">
+      <input id="threshold" type="range" min="10" max="45" step="1" value="20">
+      <div class="value"><span id="thresholdValue">20</span>°</div>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="row">
+    <button id="toggle" class="primary">Start</button>
+  </div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status'), titleEl = $('title'), tiltEl = $('tilt');
+  const calibrateBtn = $('calibrate'), toggleBtn = $('toggle');
+  const thresholdEl = $('threshold'), thresholdValueEl = $('thresholdValue');
+  const calibPillEl = $('calibPill');
+
+  const state = {
+    monitoring: false, calibrated: false, alerting: false,
+    threshold: 20,
+    baseline: null,
+    lastRaw: null,
+    tilt: 0,
+    calibrating: false,
+    countdown: 0,
+  };
+  let calibrationTimer = null;
+
+  // ===== Audio (siren): 900Hz carrier, ±300Hz at 2.5Hz, matching the iOS app =====
+  let audioCtx = null, sirenGain = null;
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    sirenGain = audioCtx.createGain();
+    sirenGain.gain.value = 0;
+    sirenGain.connect(audioCtx.destination);
+
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 900;
+
+    const lfo = audioCtx.createOscillator();
+    lfo.frequency.value = 2.5;
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 300;
+    lfo.connect(lfoGain).connect(osc.frequency);
+
+    osc.connect(sirenGain);
+    osc.start();
+    lfo.start();
+  }
+  function startSiren() {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    sirenGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    sirenGain.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + 0.05);
+  }
+  function stopSiren() {
+    if (!sirenGain) return;
+    sirenGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    sirenGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.05);
+  }
+  function playBeep() {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.4, t + 0.01);
+    gain.gain.linearRampToValueAtTime(0, t + 0.22);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  }
+
+  // ===== Wake Lock — keeps screen on while monitoring =====
+  let wakeLock = null;
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try { wakeLock = await navigator.wakeLock.request('screen'); }
+    catch {}
+  }
+  function releaseWakeLock() {
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.monitoring) requestWakeLock();
+  });
+
+  // ===== Motion =====
+  function onOrientation(e) {
+    if (e.beta == null || e.gamma == null) return;
+    state.lastRaw = { beta: e.beta, gamma: e.gamma };
+    if (state.baseline) {
+      const db = e.beta  - state.baseline.beta;
+      const dg = e.gamma - state.baseline.gamma;
+      state.tilt = Math.sqrt(db*db + dg*dg);
+    } else {
+      state.tilt = 0;
+    }
+    render();
+    if (state.calibrated && state.monitoring) {
+      const shouldAlert = state.tilt > state.threshold;
+      if (shouldAlert !== state.alerting) setAlerting(shouldAlert);
+    }
+  }
+
+  async function start() {
+    // iOS 13+ requires explicit permission, only grantable from a user gesture.
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') { titleEl.textContent = 'Motion permission denied'; return; }
+      } catch {
+        titleEl.textContent = 'Motion permission error (need HTTPS)';
+        return;
+      }
+    } else if (typeof DeviceOrientationEvent === 'undefined') {
+      titleEl.textContent = 'Device orientation not supported';
+      return;
+    }
+    initAudio();
+    window.addEventListener('deviceorientation', onOrientation);
+    state.monitoring = true;
+    requestWakeLock();
+    render();
+  }
+
+  function stop() {
+    window.removeEventListener('deviceorientation', onOrientation);
+    state.monitoring = false;
+    cancelCalibration();
+    setAlerting(false);
+    releaseWakeLock();
+    render();
+  }
+
+  function cancelCalibration() {
+    if (calibrationTimer) { clearInterval(calibrationTimer); calibrationTimer = null; }
+    state.calibrating = false;
+    state.countdown = 0;
+  }
+
+  function calibrate() {
+    if (state.calibrating) { cancelCalibration(); render(); return; }
+    if (!state.lastRaw) return;
+    state.calibrating = true;
+    state.countdown = 5;
+    render();
+    calibrationTimer = setInterval(() => {
+      state.countdown -= 1;
+      if (state.countdown > 0) { render(); return; }
+      clearInterval(calibrationTimer);
+      calibrationTimer = null;
+      state.calibrating = false;
+      if (state.lastRaw) {
+        state.baseline = { ...state.lastRaw };
+        state.calibrated = true;
+        state.tilt = 0;
+        playBeep();
+      }
+      render();
+    }, 1000);
+  }
+
+  function setAlerting(on) {
+    state.alerting = on;
+    if (on) startSiren(); else stopSiren();
+  }
+
+  function render() {
+    const { monitoring, calibrated, alerting, tilt, calibrating, countdown } = state;
+    titleEl.textContent =
+      !monitoring  ? 'Idle' :
+      calibrating  ? `Hold still… ${countdown}` :
+      !calibrated  ? 'Calibrate first' :
+      alerting     ? 'ADJUST POSTURE' : 'Posture OK';
+    tiltEl.textContent = `Tilt: ${tilt.toFixed(1)}°`;
+    statusEl.classList.toggle('ok',    monitoring && calibrated && !alerting && !calibrating);
+    statusEl.classList.toggle('alert', alerting);
+    calibrateBtn.disabled = !monitoring || (!state.lastRaw && !calibrating);
+    calibrateBtn.textContent = calibrating ? 'Cancel' : 'Calibrate';
+    calibPillEl.textContent =
+      calibrating ? `Calibrating in ${countdown}s…` :
+      calibrated  ? 'Calibrated' : 'Not calibrated';
+    calibPillEl.classList.toggle('done', calibrated && !calibrating);
+    toggleBtn.textContent = monitoring ? 'Stop' : 'Start';
+    toggleBtn.classList.toggle('stop', monitoring);
+  }
+
+  toggleBtn.addEventListener('click', () => state.monitoring ? stop() : start());
+  calibrateBtn.addEventListener('click', calibrate);
+  thresholdEl.addEventListener('input', e => {
+    state.threshold = +e.target.value;
+    thresholdValueEl.textContent = state.threshold;
+  });
+  render();
+})();
+</script>
+</body>
+</html>
