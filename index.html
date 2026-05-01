@@ -128,7 +128,7 @@ button {
     threshold: SENSITIVITY_THRESHOLDS.medium,
     alerting: false,
     baseline: null,
-    lastBeta: null,
+    lastPitch: null,
     tilt: 0,
   };
   let calibrationTimer = null;
@@ -195,10 +195,20 @@ button {
   });
 
   // ===== Motion =====
-  function onOrientation(e) {
-    if (e.beta == null) return;
-    state.lastBeta = e.beta;
-    state.tilt = state.baseline != null ? Math.abs(e.beta - state.baseline) : 0;
+  // Pitch around the device's X-axis (left-right across the screen),
+  // computed from gravity so it's invariant to roll around the screen-normal.
+  function angleDiff(a, b) {
+    let d = a - b;
+    while (d > 180)  d -= 360;
+    while (d < -180) d += 360;
+    return d;
+  }
+  function onMotion(e) {
+    const g = e.accelerationIncludingGravity;
+    if (!g || g.y == null || g.z == null) return;
+    const pitch = Math.atan2(g.z, -g.y) * 180 / Math.PI;
+    state.lastPitch = pitch;
+    state.tilt = state.baseline != null ? Math.abs(angleDiff(pitch, state.baseline)) : 0;
     if (state.view === 'monitoring') {
       const shouldAlert = state.tilt > state.threshold;
       if (shouldAlert !== state.alerting) setAlerting(shouldAlert);
@@ -207,12 +217,12 @@ button {
   }
   function attachMotion() {
     if (listenerAttached) return;
-    window.addEventListener('deviceorientation', onOrientation);
+    window.addEventListener('devicemotion', onMotion);
     listenerAttached = true;
   }
   function detachMotion() {
     if (!listenerAttached) return;
-    window.removeEventListener('deviceorientation', onOrientation);
+    window.removeEventListener('devicemotion', onMotion);
     listenerAttached = false;
   }
 
@@ -224,17 +234,17 @@ button {
   // ===== Flow =====
   async function onStart() {
     startErrorEl.hidden = true;
-    if (typeof DeviceOrientationEvent !== 'undefined' &&
-        typeof DeviceOrientationEvent.requestPermission === 'function') {
+    if (typeof DeviceMotionEvent !== 'undefined' &&
+        typeof DeviceMotionEvent.requestPermission === 'function') {
       try {
-        const res = await DeviceOrientationEvent.requestPermission();
+        const res = await DeviceMotionEvent.requestPermission();
         if (res !== 'granted') { showError('Motion permission denied'); return; }
       } catch {
         showError('Motion error — page must be served over HTTPS');
         return;
       }
-    } else if (typeof DeviceOrientationEvent === 'undefined') {
-      showError('Device orientation not supported in this browser');
+    } else if (typeof DeviceMotionEvent === 'undefined') {
+      showError('Device motion not supported in this browser');
       return;
     }
     initAudio();
@@ -272,12 +282,12 @@ button {
   }
 
   function finishCalibration() {
-    if (state.lastBeta == null) {
+    if (state.lastPitch == null) {
       showError('No motion data — make sure motion access is allowed');
       goHome();
       return;
     }
-    state.baseline = state.lastBeta;
+    state.baseline = state.lastPitch;
     state.tilt = 0;
     playBeep();
     state.view = 'monitoring';
