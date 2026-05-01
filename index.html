@@ -172,15 +172,9 @@ input[type=range] { flex: 1; accent-color: #0a84ff; }
 
   // ===== Motion =====
   function onOrientation(e) {
-    if (e.beta == null || e.gamma == null) return;
-    state.lastRaw = { beta: e.beta, gamma: e.gamma };
-    if (state.baseline) {
-      const db = e.beta  - state.baseline.beta;
-      const dg = e.gamma - state.baseline.gamma;
-      state.tilt = Math.sqrt(db*db + dg*dg);
-    } else {
-      state.tilt = 0;
-    }
+    if (e.beta == null) return;
+    state.lastRaw = { beta: e.beta };
+    state.tilt = state.baseline ? Math.abs(e.beta - state.baseline.beta) : 0;
     render();
     if (state.calibrated && state.monitoring) {
       const shouldAlert = state.tilt > state.threshold;
